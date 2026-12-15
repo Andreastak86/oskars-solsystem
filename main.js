@@ -2129,5 +2129,23 @@ if (import.meta.env.DEV) {
 for (const [nokkel, verdi] of Object.entries(innst)) bruk(nokkel, verdi);
 klar = true;
 oppdaterHint();
-tilOversikt(3.5); // flyr inn fra verdensrommet når siden åpnes
-animer();
+
+// 3D-scenen står stille bak introvideoen, så videoen får spille uten hakking
+const intro = $("#intro");
+function startReisen() {
+    const video = intro.querySelector("video");
+    video.pause();
+    video.removeAttribute("src"); // stopper nedlastingen av resten av videoen
+    video.load();
+    simDager = dagerFraDato(Date.now());
+    forrige = performance.now();
+    tilOversikt(3.5); // flyr inn fra verdensrommet
+    animer();
+}
+if (intro.open) {
+    renderer.render(scene, camera); // gjør klar shadere og teksturer på forhånd
+    $("#start").addEventListener("click", () => intro.close());
+    // Mellomrom og Escape skal styre introen, ikke solsystemet bak
+    intro.addEventListener("keydown", (e) => e.stopPropagation());
+    intro.addEventListener("close", startReisen, { once: true });
+} else startReisen(); // lukket med Escape før koden var lastet
