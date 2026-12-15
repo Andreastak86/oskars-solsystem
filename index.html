@@ -14,6 +14,24 @@
         <link rel="stylesheet" href="/styles.css" />
     </head>
     <body>
+        <!-- Introvideo: vises over alt når siden åpnes -->
+        <dialog id="intro" aria-label="Introvideo">
+            <video
+                src="/solsystemet-web.mp4"
+                poster="/solsystemet.jpg"
+                autoplay
+                muted
+                loop
+                playsinline
+                controls
+            ></video>
+            <button id="start" autofocus>🚀 Utforsk solsystemet</button>
+        </dialog>
+        <!-- Åpnes med en gang, uten å vente på at 3D-koden lastes -->
+        <script>
+            document.querySelector("#intro").showModal();
+        </script>
+
         <header class="topp">
             <h1>🚀 <span class="regnbue">Solsystemet</span></h1>
             <div id="dato"></div>
