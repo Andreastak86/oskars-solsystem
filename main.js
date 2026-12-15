@@ -1109,6 +1109,25 @@ function utvidInfo(ja) {
     lesMer.textContent = ja ? "Vis mindre" : "📖 Les mer";
     if (!ja) info.scrollTop = 0;
 }
+// Pilen gjør boksen om til bare navnet, så man kan se seg rundt planeten i fred
+const minimer = $("#minimer");
+function minimerInfo(ja) {
+    if (ja) utvidInfo(false);
+    info.classList.toggle("mini", ja);
+    info.scrollTop = 0;
+    minimer.setAttribute("aria-expanded", !ja);
+    minimer.title = ja ? "Vis fakta" : "Minimer";
+    minimer.setAttribute("aria-label", minimer.title);
+}
+minimer.addEventListener("click", (e) => {
+    e.stopPropagation();
+    minimerInfo(!info.classList.contains("mini"));
+});
+// Når boksen er liten, kan man trykke hvor som helst på den for å åpne den
+info.addEventListener("click", (e) => {
+    if (info.classList.contains("mini") && !e.target.closest("button"))
+        minimerInfo(false);
+});
 lesMer.addEventListener("click", () =>
     utvidInfo(!info.classList.contains("utvidet")),
 );
@@ -1127,8 +1146,14 @@ info.addEventListener("touchend", (e) => {
     if (sveipStart === null) return;
     const dy = e.changedTouches[0].clientY - sveipStart;
     sveipStart = null;
-    if (dy < -30) utvidInfo(true);
-    else if (dy > 50 && info.scrollTop <= 0) utvidInfo(false);
+    // Sveip går ett trinn om gangen: bare navnet ⇄ liten boks ⇄ alle fakta
+    if (dy < -30) {
+        if (info.classList.contains("mini")) minimerInfo(false);
+        else utvidInfo(true);
+    } else if (dy > 50 && info.scrollTop <= 0) {
+        if (info.classList.contains("utvidet")) utvidInfo(false);
+        else minimerInfo(true);
+    }
 });
 
 // Zoomknappene vil vite hvor høyt arket er
@@ -1147,7 +1172,8 @@ function oppdaterForskyvning(dt) {
     let x = 0,
         y = 0;
     if (mobil.matches && info.classList.contains("vis")) {
-        if (innerWidth > 640) x = info.offsetWidth / 2;
+        if (innerWidth > 640)
+            x = info.classList.contains("mini") ? 0 : info.offsetWidth / 2;
         else {
             const topp = $(".topp").getBoundingClientRect().bottom;
             y = (innerHeight - info.offsetTop - topp) / 2;
@@ -1170,6 +1196,7 @@ function oppdaterForskyvning(dt) {
 
 function visInfo(data) {
     utvidInfo(false);
+    minimerInfo(false);
     $("#info-type").textContent = data.type;
     $("#info-navn").textContent = data.navn;
     $("#info-kallenavn").textContent = data.kallenavn;
