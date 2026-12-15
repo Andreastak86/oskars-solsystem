@@ -937,10 +937,16 @@ function verdenPos(kropp) {
     return kropp.mesh.getWorldPosition(new THREE.Vector3());
 }
 
+// Stående skjermer er smale: da må kameraet lenger unna for å få med like mye i bredden
+const smalFaktor = (bredde) =>
+    Math.max(1, (bredde * innerHeight) / innerWidth);
+
 function oversiktPosisjon() {
-    return avstandMal === 1
-        ? new THREE.Vector3(0, 420, 760)
-        : new THREE.Vector3(0, 70, 125);
+    const pos =
+        avstandMal === 1
+            ? new THREE.Vector3(0, 420, 760)
+            : new THREE.Vector3(0, 70, 125);
+    return pos.multiplyScalar(smalFaktor(1.4));
 }
 
 function fokuser(kropp) {
@@ -949,9 +955,11 @@ function fokuser(kropp) {
     const p = verdenPos(kropp);
     const komet = kropp === kometKropp;
     // Kometen ses fra siden og litt unna, så hele halen kommer med i bildet
-    const d = komet
-        ? 3 + haleLengde * 0.9
-        : kropp.data.storrelse * (kropp === solKropp ? 4 : 5) + 1.2;
+    const d =
+        smalFaktor(0.9) *
+        (komet
+            ? 3 + haleLengde * 0.9
+            : kropp.data.storrelse * (kropp === solKropp ? 4 : 5) + 1.2);
     let retning, vri;
     if (kropp === maneKropp || kropp === issKropp) {
         // Månen og ISS ses litt fra siden, ut fra Jorden – da kommer vi aldri inn i Jorden
@@ -977,6 +985,7 @@ function fokuser(kropp) {
     kontroller.enabled = false;
     kontroller.minDistance = kropp.data.storrelse * 1.5;
     kontroller.zoomToCursor = false;
+    kontroller.enablePan = false; // planeten er alltid i midten – flytting ville bare dratt i kameraet
     sistePos.copy(p);
     visInfo(kropp.data);
     oppdaterNavKnapper();
@@ -995,6 +1004,7 @@ function tilOversikt(varighet = 1.8) {
     kontroller.enabled = false;
     kontroller.minDistance = solen.storrelse * 1.5;
     kontroller.zoomToCursor = true;
+    kontroller.enablePan = true;
     skjulInfo();
     oppdaterNavKnapper();
 }
@@ -1089,7 +1099,77 @@ function oppdaterLevende(data) {
             .join("");
 }
 
+// På mobil er faktaboksen et lite ark nederst, som åpnes med "Les mer" eller et sveip opp
+const mobil = matchMedia("(max-width: 640px), (max-height: 500px)");
+const lesMer = $("#les-mer");
+function utvidInfo(ja) {
+    info.classList.toggle("utvidet", ja);
+    document.body.classList.toggle("ark-utvidet", ja);
+    lesMer.setAttribute("aria-expanded", ja);
+    lesMer.textContent = ja ? "Vis mindre" : "📖 Les mer";
+    if (!ja) info.scrollTop = 0;
+}
+lesMer.addEventListener("click", () =>
+    utvidInfo(!info.classList.contains("utvidet")),
+);
+let sveipStart = null;
+info.addEventListener(
+    "touchstart",
+    (e) => {
+        sveipStart =
+            mobil.matches && e.touches.length === 1 && info.scrollTop <= 0
+                ? e.touches[0].clientY
+                : null;
+    },
+    { passive: true },
+);
+info.addEventListener("touchend", (e) => {
+    if (sveipStart === null) return;
+    const dy = e.changedTouches[0].clientY - sveipStart;
+    sveipStart = null;
+    if (dy < -30) utvidInfo(true);
+    else if (dy > 50 && info.scrollTop <= 0) utvidInfo(false);
+});
+
+// Zoomknappene vil vite hvor høyt arket er
+function oppdaterArkHoyde() {
+    const vises = info.classList.contains("vis");
+    document.documentElement.style.setProperty(
+        "--ark-hoyde",
+        `${vises ? info.offsetHeight + 8 : 0}px`,
+    );
+}
+new ResizeObserver(oppdaterArkHoyde).observe(info);
+
+// Skyv bildet så planeten havner midt i det som er synlig, ikke bak faktaboksen
+const forskyvning = { x: 0, y: 0 };
+function oppdaterForskyvning(dt) {
+    let x = 0,
+        y = 0;
+    if (mobil.matches && info.classList.contains("vis")) {
+        if (innerWidth > 640) x = info.offsetWidth / 2;
+        else {
+            const topp = $(".topp").getBoundingClientRect().bottom;
+            y = (innerHeight - info.offsetTop - topp) / 2;
+        }
+    }
+    const e = Math.min(1, dt * 6);
+    forskyvning.x += (x - forskyvning.x) * e;
+    forskyvning.y += (y - forskyvning.y) * e;
+    if (Math.hypot(forskyvning.x, forskyvning.y) > 0.5)
+        camera.setViewOffset(
+            innerWidth,
+            innerHeight,
+            forskyvning.x,
+            forskyvning.y,
+            innerWidth,
+            innerHeight,
+        );
+    else if (camera.view?.enabled) camera.clearViewOffset();
+}
+
 function visInfo(data) {
+    utvidInfo(false);
     $("#info-type").textContent = data.type;
     $("#info-navn").textContent = data.navn;
     $("#info-kallenavn").textContent = data.kallenavn;
@@ -1104,9 +1184,12 @@ function visInfo(data) {
         .join("");
     info.scrollTop = 0;
     info.classList.add("vis");
+    oppdaterArkHoyde();
 }
 function skjulInfo() {
     info.classList.remove("vis");
+    utvidInfo(false);
+    oppdaterArkHoyde();
 }
 // I rommet flyr vi tilbake til oversikten. På bakken zoomer vi bare ut igjen.
 const lukkInfo = () => (modus === "bakke" ? zoomUtBakke() : tilOversikt());
@@ -1179,11 +1262,18 @@ const peker = new THREE.Vector2();
 const pekere = new Map();
 let nedXY = null;
 let klype = null;
+let flereFingre = false; // har det vært mer enn én finger nede i denne bevegelsen?
 renderer.domElement.addEventListener("pointerdown", (e) => {
+    if (e.isPrimary) {
+        pekere.clear();
+        flereFingre = false;
+        klype = null;
+    } else flereFingre = true;
     nedXY = [e.clientX, e.clientY];
     pekere.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (modus === "bakke") renderer.domElement.setPointerCapture(e.pointerId);
     settMeny(null); // trykk i rommet lukker åpne menyer
+    utvidInfo(false);
 });
 renderer.domElement.addEventListener("pointermove", (e) => {
     const forrigePeker = pekere.get(e.pointerId);
@@ -1233,15 +1323,60 @@ renderer.domElement.addEventListener(
     },
     { passive: false },
 );
+
+// På berøringsskjerm slipper navnelappene fingrene gjennom til rommet (se styles.css),
+// så man kan dra og knipe hvor som helst. Derfor finner vi selv lappen det ble trykket på.
+function lappVed(x, y) {
+    let best = null,
+        kortest = Infinity;
+    for (const el of etikettRenderer.domElement.querySelectorAll(".etikett")) {
+        const r = el.getBoundingClientRect();
+        if (
+            !r.width ||
+            x < r.left - 6 ||
+            x > r.right + 6 ||
+            y < r.top - 6 ||
+            y > r.bottom + 6
+        )
+            continue;
+        const d = Math.hypot(x - r.x - r.width / 2, y - r.y - r.height / 2);
+        if (d < kortest) [best, kortest] = [el, d];
+    }
+    return best;
+}
+const erSynlig = (o) => {
+    for (; o; o = o.parent) if (!o.visible) return false;
+    return true;
+};
+// Små planeter er vanskelige å treffe med en finger: ta den nærmeste innen rekkevidde
+function kroppVed(x, y, rekkevidde = 28) {
+    let best = null;
+    for (const k of kropper) {
+        if (!erSynlig(k.mesh)) continue;
+        const p = verdenPos(k).project(camera);
+        if (p.z > 1) continue;
+        const d = Math.hypot(
+            ((p.x + 1) * innerWidth) / 2 - x,
+            ((1 - p.y) * innerHeight) / 2 - y,
+        );
+        if (d < rekkevidde) [best, rekkevidde] = [k, d];
+    }
+    return best;
+}
+
 renderer.domElement.addEventListener("pointerup", (e) => {
-    const flere = pekere.size > 1;
     slippPeker(e);
+    const finger = e.pointerType === "touch";
     if (
-        flere ||
+        flereFingre ||
         !nedXY ||
-        Math.hypot(e.clientX - nedXY[0], e.clientY - nedXY[1]) > 5
+        // En finger er aldri helt i ro
+        Math.hypot(e.clientX - nedXY[0], e.clientY - nedXY[1]) >
+            (finger ? 12 : 5)
     )
         return;
+    const lapp = finger && lappVed(e.clientX, e.clientY);
+    if (lapp) return lapp.click();
     peker.set(
         (e.clientX / innerWidth) * 2 - 1,
         -(e.clientY / innerHeight) * 2 + 1,
@@ -1256,8 +1391,54 @@ renderer.domElement.addEventListener("pointerup", (e) => {
         return;
     }
     const treff = stråle.intersectObjects(klikkbare, false)[0];
-    if (treff) fokuser(treff.object.userData.kropp);
+    const kropp =
+        treff?.object.userData.kropp ??
+        (finger ? kroppVed(e.clientX, e.clientY) : null);
+    if (kropp) fokuser(kropp);
 });
+
+// Safari på iPhone zoomer ellers hele nettsiden når man kniper på panelene
+addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
+
+// Zoomknappene: ett trykk zoomer litt, hold inne for å fortsette
+let zoomHold = 0;
+let zoomRest = 0;
+for (const [id, retning] of [
+    ["#zoom-inn", 1],
+    ["#zoom-ut", -1],
+]) {
+    const knapp = $(id);
+    knapp.addEventListener("pointerdown", (e) => {
+        knapp.setPointerCapture(e.pointerId);
+        zoomHold = retning;
+        zoomRest = retning * 0.35;
+    });
+    for (const slutt of ["pointerup", "pointercancel", "lostpointercapture"])
+        knapp.addEventListener(slutt, () => (zoomHold = 0));
+    knapp.addEventListener("contextmenu", (e) => e.preventDefault());
+    knapp.addEventListener("click", (e) => {
+        if (e.detail === 0) zoomRest = retning * 0.35; // tastatur og skjermleser
+    });
+}
+function zoomMedKnapper(dt) {
+    if (!zoomHold && Math.abs(zoomRest) < 0.001) return;
+    const steg = zoomRest * Math.min(1, dt * 10);
+    zoomRest -= steg;
+    const faktor = Math.exp(-(steg + zoomHold * 1.2 * dt));
+    if (modus === "bakke") {
+        bakkeKamera.fov = THREE.MathUtils.clamp(
+            bakkeKamera.fov * faktor,
+            MIN_FOV,
+            100,
+        );
+        bakkeKamera.anim = null;
+    } else if (!fly)
+        // kontroller.update() passer på at vi ikke kommer for nær eller for langt unna
+        camera.position
+            .sub(kontroller.target)
+            .multiplyScalar(faktor)
+            .add(kontroller.target);
+}
 addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
         if ($("#innstillinger").classList.contains("vis"))
@@ -1413,7 +1594,7 @@ function oppdaterHint() {
                 ? `🔭 Kikkert: ${tall.format(forstorret)} ganger forstørret`
                 : `📍 ${gjeldendeSted(innst).navn} · Dra for å se deg rundt`
             : matchMedia("(pointer: coarse)").matches
-              ? "👆 Trykk på en planet for å fly dit!"
+              ? "👆 Trykk på en planet · Knip for å zoome"
               : "Trykk på en planet for å fly dit!";
     if ($(".hint").textContent !== tekst) $(".hint").textContent = tekst;
 }
@@ -1837,6 +2018,34 @@ function skjulHvisNaer(kropp, forelder, piksler) {
     kropp.etikett.visible = Math.hypot(dx, dy) > piksler;
 }
 
+// På små skjermer er det ikke plass til alle navnene: vis de viktigste, og skjul dem som kolliderer
+const lappViktighet = (k) =>
+    k === solKropp ? 2 : planeter.includes(k.data) ? 1 : 0;
+const lappRekkefolge = [...kropper].sort(
+    (a, b) => lappViktighet(b) - lappViktighet(a),
+);
+function ryddNavnelapper() {
+    const plassert = [];
+    const rekke = fokus
+        ? [fokus, ...lappRekkefolge.filter((k) => k !== fokus)]
+        : lappRekkefolge;
+    for (const k of rekke) {
+        if (!erSynlig(k.etikett)) continue;
+        k.etikett.getWorldPosition(skjermA).project(camera);
+        if (skjermA.z > 1) continue;
+        const x = (skjermA.x * innerWidth) / 2,
+            y = (skjermA.y * innerHeight) / 2,
+            b = k.data.navn.length * 8 + 22;
+        if (
+            plassert.some(
+                (p) => Math.abs(p.x - x) < (p.b + b) / 2 && Math.abs(p.y - y) < 28,
+            )
+        )
+            k.etikett.visible = false;
+        else plassert.push({ x, y, b });
+    }
+}
+
 // Navn på himmelen skal ikke synes gjennom planetene (HTML-lappene vet ikke hva som er foran)
 const himmelStraale = new THREE.Raycaster();
 function skjulHimmelNavnBakPlaneter() {
@@ -1988,6 +2197,8 @@ function animer() {
     );
 
     // Kamera
+    oppdaterForskyvning(dt);
+    zoomMedKnapper(dt);
     let bakkeLys = null;
     if (modus === "bakke") {
         bakkeLys = oppdaterBakke();
@@ -2043,6 +2254,8 @@ function animer() {
             else if (k.jupiterMane) skjulHvisNaer(k, jupiterKropp, 28);
             else skjulHvisNaer(k, solKropp, 40);
         }
+        solKropp.etikett.visible = true;
+        if (mobil.matches) ryddNavnelapper();
         if (infoTeller % 5 === 0) skjulHimmelNavnBakPlaneter();
     } else {
         // Stjernenavn under bakken – eller om dagen – skal ikke synes

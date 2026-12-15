@@ -48,12 +48,20 @@
             <div id="info-type"></div>
             <h2 id="info-navn"></h2>
             <div id="info-kallenavn"></div>
+            <!-- Bare på mobil: faktaboksen er liten til man vil lese mer -->
+            <button id="les-mer" aria-expanded="false">📖 Les mer</button>
             <dl id="info-levende" hidden></dl>
             <dl id="info-stats"></dl>
             <h3>🤩 Visste du at …</h3>
             <ul id="info-fakta"></ul>
             <button id="tilbake">🚀 Fly tilbake</button>
         </aside>
+
+        <!-- Bare på mobil og nettbrett: zoom med én finger -->
+        <div class="zoom">
+            <button id="zoom-inn" aria-label="Zoom inn">＋</button>
+            <button id="zoom-ut" aria-label="Zoom ut">－</button>
+        </div>
 
         <footer class="bunn">
             <nav id="nav"></nav>

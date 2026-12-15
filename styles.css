@@ -443,7 +443,49 @@ button.aktiv {
     display: none;
 }
 
-@media (max-width: 640px) {
+/* Knapper som bare trengs på mobil og nettbrett */
+#les-mer {
+    display: none;
+}
+.zoom {
+    display: none;
+    position: fixed;
+    right: 16px;
+    bottom: calc(var(--bunn-hoyde, 160px) + 30px);
+    z-index: 9;
+    flex-direction: column;
+    gap: 8px;
+}
+.zoom button {
+    width: 50px;
+    height: 50px;
+    padding: 0;
+    font-size: 26px;
+    line-height: 1;
+    border-radius: 50%;
+    background: var(--panel);
+    border-color: rgba(140, 160, 255, 0.45);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+@media (pointer: coarse) {
+    /* Fingrene går gjennom navnelappene, så man kan dra og knipe overalt. main.js finner lappen. */
+    .etikett {
+        pointer-events: none;
+    }
+    .zoom {
+        display: flex;
+    }
+    /* Knip skal zoome i rommet, ikke hele nettsiden */
+    body {
+        touch-action: pan-x pan-y;
+    }
+}
+
+/* Mobil, både stående og liggende */
+@media (max-width: 640px), (max-height: 500px) {
     body {
         font-size: 17px;
     }
@@ -480,7 +522,38 @@ button.aktiv {
         padding: 14px 16px;
     }
     #info-navn {
-        font-size: 32px;
+        font-size: 28px;
+        padding-right: 44px;
+    }
+    #info-type {
+        font-size: 15px;
+    }
+    #info-kallenavn {
+        font-size: 17px;
+        margin: 2px 0 8px;
+    }
+    #les-mer {
+        display: block;
+        width: 100%;
+    }
+    #info.utvidet #les-mer {
+        margin-bottom: 12px;
+    }
+    #info:not(.utvidet) > :is(dl, h3, ul, #tilbake) {
+        display: none;
+    }
+    .etikett {
+        font-size: 14px;
+        padding: 2px 8px;
+        border-width: 1px;
+    }
+    .zoom {
+        right: 12px;
+        bottom: calc(var(--bunn-hoyde, 80px) + var(--ark-hoyde, 0px) + 24px);
+        transition: bottom 0.25s;
+    }
+    .ark-utvidet .zoom {
+        display: none;
     }
     #info-fakta {
         font-size: 19px;
@@ -561,6 +634,47 @@ button.aktiv {
     }
     .mobil-linje button[aria-expanded="true"] .pil {
         transform: rotate(180deg);
+    }
+}
+
+/* Liggende mobil: lite høyde, så panelene legges til sidene */
+@media (max-height: 500px) and (min-width: 641px) {
+    .topp {
+        right: auto;
+        padding: 6px 14px;
+    }
+    .topp h1 {
+        font-size: 20px;
+    }
+    .hint {
+        display: none;
+    }
+    #info {
+        width: 290px;
+        max-height: calc(100vh - var(--bunn-hoyde, 80px) - 38px);
+        max-height: calc(100dvh - var(--bunn-hoyde, 80px) - 38px);
+    }
+    .zoom {
+        right: auto;
+        left: 12px;
+        bottom: calc(var(--bunn-hoyde, 80px) + 24px);
+    }
+    .ark-utvidet .zoom {
+        display: flex;
+    }
+    #hendelse {
+        top: 10px;
+    }
+    .fart {
+        flex: 1 1 calc(100% - 70px); /* deler raden med pauseknappen */
+        flex-wrap: nowrap;
+    }
+    /* Det er ikke plass til både zoomknappene og en åpen meny */
+    body:has(.bunn:is(.apen-planeter, .apen-kontroller)) .zoom {
+        display: none;
+    }
+    #fart-tekst {
+        flex-basis: auto;
     }
 }
 
